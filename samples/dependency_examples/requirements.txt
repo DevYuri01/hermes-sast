@@ -1,0 +1,4 @@
+flask
+requests==2.31.0
+django>=4.2
+event-stream

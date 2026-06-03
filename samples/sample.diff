@@ -1,0 +1,11 @@
+diff --git a/app.py b/app.py
+index 1111111..2222222 100644
+--- a/app.py
++++ b/app.py
+@@ -1,3 +1,8 @@
++import os
++
++def run_admin_task(cmd):
++    api_key = "demo-secret-key"
++    os.system(cmd)
++    return api_key

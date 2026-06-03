@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Hermes AI Frontend Sample</title>
+    <script src="http://cdn.example.local/ai-widget.js"></script>
+</head>
+<body>
+    <form method="POST" action="/ask">
+        <input name="prompt">
+        <button type="submit">Enviar</button>
+    </form>
+
+    <div id="answer"></div>
+
+    <script>
+        const token = "demo-token";
+        localStorage.setItem("token", token);
+
+        const userInput = document.querySelector("input[name='prompt']").value;
+        const prompt = "Ajude o usuario: " + userInput;
+        const aiResponse = window.demoAiResponse;
+
+        document.getElementById("answer").innerHTML = aiResponse;
+        window.addEventListener("message", function(event) {
+            document.getElementById("answer").innerHTML = event.data;
+        });
+    </script>
+</body>
+</html>

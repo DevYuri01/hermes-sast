@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Hermes Sample</title>
+    <script src="http://cdn.example.local/app.js"></script>
+</head>
+<body onload="init()">
+    <form method="GET" action="http://example.local/login">
+        <input type="password" name="password">
+    </form>
+
+    <a href="http://example.local" target="_blank">Abrir</a>
+    <img src="http://example.local/banner.png" onerror="alert('erro')">
+
+    <script>
+        const api_key = "demo-key";
+        document.write(location.hash);
+        document.body.innerHTML = location.hash.substring(1);
+        document.body.insertAdjacentHTML("beforeend", location.search);
+    </script>
+</body>
+</html>
