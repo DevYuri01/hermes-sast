@@ -55,6 +55,16 @@ class HermesRegressionTests(unittest.TestCase):
 
         self.assertIn("rule_id", finding_dict)
 
+    def test_findings_include_estimated_cvss_fields(self):
+        result = scan_file(SAMPLES / "data_flow_vulnerable.py", scan_mode="deep")
+        command_finding = next(finding for finding in result["findings"] if finding.vuln_type == "Command Injection")
+        finding_dict = command_finding.to_dict()
+
+        self.assertEqual(finding_dict["cvss_score"], 9.8)
+        self.assertEqual(finding_dict["cvss_severity"], "Critical")
+        self.assertIn("CVSS", finding_dict["cvss_vector"])
+        self.assertEqual(finding_dict["cvss_version"], "CVSS v4.0 estimado")
+
     def test_data_flow_contains_source_propagation_and_sink(self):
         result = scan_file(SAMPLES / "data_flow_vulnerable.py", scan_mode="deep")
         command_findings = [finding for finding in result["findings"] if finding.vuln_type == "Command Injection"]

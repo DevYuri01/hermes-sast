@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from core.cvss_mapper import estimate_cvss
+
 
 class Finding:
 
@@ -26,8 +28,13 @@ class Finding:
         confidence_reason="",
         fix_suggestion="",
         introduced_in_diff=False,
+        cvss_score=None,
+        cvss_severity="",
+        cvss_vector="",
+        cvss_version="",
         full_path=None,
     ):
+        estimated_cvss = estimate_cvss(vuln_type)
         self.vuln_type = vuln_type
         self.category = category
         self.severity = severity
@@ -50,6 +57,10 @@ class Finding:
         self.confidence_reason = confidence_reason
         self.fix_suggestion = fix_suggestion
         self.introduced_in_diff = introduced_in_diff
+        self.cvss_score = estimated_cvss["cvss_score"] if cvss_score is None else cvss_score
+        self.cvss_severity = cvss_severity or estimated_cvss["cvss_severity"]
+        self.cvss_vector = cvss_vector or estimated_cvss["cvss_vector"]
+        self.cvss_version = cvss_version or estimated_cvss["cvss_version"]
 
     def to_dict(self):
         return {
@@ -75,6 +86,10 @@ class Finding:
             "confidence_reason": self.confidence_reason,
             "fix_suggestion": self.fix_suggestion,
             "introduced_in_diff": self.introduced_in_diff,
+            "cvss_score": self.cvss_score,
+            "cvss_severity": self.cvss_severity,
+            "cvss_vector": self.cvss_vector,
+            "cvss_version": self.cvss_version,
         }
 
     def __str__(self):
