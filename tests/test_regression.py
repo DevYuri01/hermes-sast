@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from hermes_engine import scan_diff, scan_directory, scan_file
+from hermes_engine import render_html_report, scan_diff, scan_directory, scan_file
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +113,17 @@ class HermesRegressionTests(unittest.TestCase):
         self.assertTrue(secret_findings)
         self.assertIn("***MASKED***", secret_findings[0].evidence)
         self.assertNotIn("demo-secret-key", secret_findings[0].evidence)
+
+    def test_html_report_is_self_contained_and_interactive(self):
+        result = scan_file(SAMPLES / "vulnerable_script.js")
+        html = render_html_report(result["findings"], result["metadata"])
+
+        self.assertIn("<style>", html)
+        self.assertIn('<script id="report-data" type="application/json">', html)
+        self.assertIn('<script>', html)
+        self.assertIn('id="findings-body"', html)
+        self.assertIn('id="search"', html)
+        self.assertIn("detail-toggle", html)
 
 
 if __name__ == "__main__":

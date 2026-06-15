@@ -267,77 +267,582 @@ def save_html_report(result, report_path=None):
 
 
 def render_html_report(findings, metadata):
-    rows = "\n".join(
-        "<tr>"
-        f"<td>{escape(finding.vuln_type)}</td>"
-        f"<td>{escape(finding.category)}</td>"
-        f"<td>{escape(finding.severity)}</td>"
-        f"<td>{escape(finding.file)}</td>"
-        f"<td>{finding.line}</td>"
-        f"<td>{escape(finding.validation_status)}</td>"
-        f"<td>{escape(finding.owasp)}</td>"
-        f"<td>{escape(finding.evidence)}</td>"
-        f"<td>{escape(finding.fix_suggestion or finding.recommendation)}</td>"
-        "</tr>"
-        for finding in findings
-    )
-
-    if not rows:
-        rows = '<tr><td colspan="9">Nenhum risco encontrado.</td></tr>'
-
     threat_model = metadata.get("threat_model", {})
-    surfaces = ", ".join(surface.get("name", "") for surface in threat_model.get("surfaces", [])) or "Nenhuma"
+    surfaces = threat_model.get("surfaces", [])
+    findings_data = [finding.to_dict() for finding in findings]
+    report_data = {
+        "metadata": metadata,
+        "findings": findings_data,
+        "surfaces": surfaces,
+    }
+    report_json = json.dumps(report_data, ensure_ascii=False).replace("</", "<\\/")
+    categories = sorted({finding.category for finding in findings})
+    severities = [severity for severity in SEVERITY_ORDER if any(finding.severity == severity for finding in findings)]
+
+    def option_tags(values):
+        return "\n".join(f'<option value="{escape(str(value))}">{escape(str(value))}</option>' for value in values)
+
+    def format_list(values, fallback):
+        return escape(", ".join(values) or fallback)
+
+    def severity_card(severity):
+        count = metadata.get("findings_by_severity", {}).get(severity, 0)
+        return (
+            f'<div class="severity-pill severity-{severity.lower()}">'
+            f"<span>{escape(severity)}</span><strong>{count}</strong>"
+            "</div>"
+        )
+
+    severity_cards = "\n".join(severity_card(severity) for severity in SEVERITY_ORDER)
+    category_options = option_tags(categories)
+    severity_options = option_tags(severities)
+    surface_cards = "\n".join(
+        "<article>"
+        f"<strong>{escape(surface.get('name', 'Superficie'))}</strong>"
+        f"<span>{escape(surface.get('description', ''))}</span>"
+        f"<small>{escape(', '.join(surface.get('risks', [])) or 'Sem riscos associados')}</small>"
+        "</article>"
+        for surface in surfaces
+    ) or "<article><strong>Nenhuma superficie</strong><span>Nao foram detectadas superficies relevantes.</span><small>Sem riscos associados</small></article>"
 
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hermes SAST Report</title>
     <style>
-        body {{ font-family: Arial, sans-serif; margin: 32px; color: #172033; }}
-        h1, h2 {{ color: #111827; }}
-        .summary {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }}
-        .metric {{ border: 1px solid #d8dee9; border-radius: 8px; padding: 14px; background: #f8fafc; }}
-        .metric strong {{ display: block; font-size: 22px; margin-top: 6px; }}
-        table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-        th, td {{ border: 1px solid #d8dee9; padding: 8px; text-align: left; vertical-align: top; }}
-        th {{ background: #eef2f7; }}
+        :root {{
+            color-scheme: light;
+            --bg: #f4f7fb;
+            --panel: #ffffff;
+            --panel-soft: #eef4fb;
+            --ink: #172033;
+            --muted: #5c6b7d;
+            --line: #d9e2ec;
+            --brand: #176b87;
+            --brand-dark: #0f4456;
+            --critical: #8f1d1d;
+            --high: #c2410c;
+            --medium: #b7791f;
+            --low: #16794c;
+            --shadow: 0 18px 45px rgba(25, 43, 62, 0.12);
+        }}
+
+        * {{ box-sizing: border-box; }}
+
+        body {{
+            margin: 0;
+            min-width: 320px;
+            background:
+                linear-gradient(145deg, rgba(23, 107, 135, 0.12), rgba(22, 121, 76, 0.08) 42%, transparent 72%),
+                var(--bg);
+            color: var(--ink);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            line-height: 1.5;
+        }}
+
+        header {{
+            padding: 34px clamp(18px, 5vw, 56px) 22px;
+            background: linear-gradient(120deg, #102332, #176b87 58%, #25756a);
+            color: #fff;
+        }}
+
+        header .eyebrow {{
+            margin: 0 0 8px;
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0;
+            text-transform: uppercase;
+        }}
+
+        h1 {{
+            margin: 0;
+            font-size: clamp(30px, 5vw, 54px);
+            line-height: 1.05;
+            letter-spacing: 0;
+        }}
+
+        header p {{
+            max-width: 760px;
+            margin: 14px 0 0;
+            color: rgba(255, 255, 255, 0.82);
+            font-size: 16px;
+        }}
+
+        main {{
+            width: min(1180px, calc(100% - 32px));
+            margin: -24px auto 42px;
+        }}
+
+        section {{
+            margin-top: 18px;
+        }}
+
+        h2 {{
+            margin: 0 0 14px;
+            font-size: 19px;
+            letter-spacing: 0;
+        }}
+
+        .summary {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }}
+
+        .metric, .panel {{
+            border: 1px solid rgba(217, 226, 236, 0.9);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.96);
+            box-shadow: var(--shadow);
+        }}
+
+        .metric {{
+            min-height: 116px;
+            padding: 18px;
+        }}
+
+        .metric span {{
+            display: block;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }}
+
+        .metric strong {{
+            display: block;
+            margin-top: 8px;
+            color: var(--ink);
+            font-size: 32px;
+            line-height: 1;
+        }}
+
+        .metric small {{
+            display: block;
+            margin-top: 9px;
+            color: var(--muted);
+        }}
+
+        .panel {{
+            padding: 18px;
+        }}
+
+        .executive-grid {{
+            display: grid;
+            grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.8fr);
+            gap: 16px;
+        }}
+
+        .facts {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }}
+
+        .fact {{
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px;
+            background: var(--panel-soft);
+        }}
+
+        .fact span, .severity-pill span {{
+            display: block;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }}
+
+        .fact strong {{
+            display: block;
+            margin-top: 4px;
+            overflow-wrap: anywhere;
+        }}
+
+        .severity-stack {{
+            display: grid;
+            gap: 8px;
+        }}
+
+        .severity-pill {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-radius: 8px;
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            background: #fff;
+        }}
+
+        .severity-pill strong {{ font-size: 20px; }}
+        .severity-critical {{ border-left: 5px solid var(--critical); }}
+        .severity-high {{ border-left: 5px solid var(--high); }}
+        .severity-medium {{ border-left: 5px solid var(--medium); }}
+        .severity-low {{ border-left: 5px solid var(--low); }}
+
+        .toolbar {{
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) 190px 190px 138px;
+            gap: 10px;
+            margin-bottom: 14px;
+        }}
+
+        input, select, button {{
+            width: 100%;
+            min-height: 42px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #fff;
+            color: var(--ink);
+            font: inherit;
+        }}
+
+        input, select {{
+            padding: 0 12px;
+        }}
+
+        button {{
+            cursor: pointer;
+            background: var(--brand);
+            color: #fff;
+            border-color: var(--brand);
+            font-weight: 700;
+        }}
+
+        button:hover {{ background: var(--brand-dark); }}
+
+        .table-wrap {{
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }}
+
+        table {{
+            width: 100%;
+            min-width: 920px;
+            border-collapse: collapse;
+            font-size: 13px;
+            background: #fff;
+        }}
+
+        th, td {{
+            padding: 12px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            vertical-align: top;
+        }}
+
+        th {{
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: #eef4fb;
+            color: #27364a;
+            font-size: 12px;
+            text-transform: uppercase;
+        }}
+
+        tr:hover td {{ background: #f8fbfd; }}
+
+        .badge {{
+            display: inline-flex;
+            align-items: center;
+            min-height: 24px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 800;
+            white-space: nowrap;
+        }}
+
+        .badge-critical {{ background: #fee2e2; color: var(--critical); }}
+        .badge-high {{ background: #ffedd5; color: var(--high); }}
+        .badge-medium {{ background: #fef3c7; color: var(--medium); }}
+        .badge-low {{ background: #dcfce7; color: var(--low); }}
+        .badge-neutral {{ background: #e8eef5; color: #304156; }}
+
+        .detail-row td {{
+            padding: 0;
+            background: #fbfdff;
+        }}
+
+        .detail {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            padding: 16px;
+        }}
+
+        .detail-box {{
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px;
+            background: #fff;
+        }}
+
+        .detail-box strong {{
+            display: block;
+            margin-bottom: 6px;
+            color: #26384d;
+        }}
+
+        code {{
+            display: block;
+            max-height: 140px;
+            overflow: auto;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            border-radius: 8px;
+            padding: 10px;
+            background: #111827;
+            color: #d1fae5;
+            font-size: 12px;
+        }}
+
+        .surfaces {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }}
+
+        .surfaces article {{
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 14px;
+            background: #fff;
+        }}
+
+        .surfaces strong, .surfaces span, .surfaces small {{
+            display: block;
+        }}
+
+        .surfaces span {{
+            margin-top: 6px;
+            color: var(--muted);
+        }}
+
+        .surfaces small {{
+            margin-top: 10px;
+            color: var(--brand-dark);
+            overflow-wrap: anywhere;
+        }}
+
+        .empty {{
+            padding: 26px;
+            color: var(--muted);
+            text-align: center;
+        }}
+
+        @media (max-width: 920px) {{
+            .summary, .executive-grid, .toolbar, .surfaces {{
+                grid-template-columns: 1fr 1fr;
+            }}
+        }}
+
+        @media (max-width: 640px) {{
+            main {{ width: min(100% - 20px, 1180px); }}
+            .summary, .executive-grid, .facts, .toolbar, .surfaces, .detail {{
+                grid-template-columns: 1fr;
+            }}
+            header {{ padding-inline: 18px; }}
+        }}
     </style>
 </head>
 <body>
-    <h1>Hermes SAST Report</h1>
-    <p>Relatorio estatico defensivo para codigo autorizado. Findings sao heuristicos e devem ser revisados manualmente.</p>
+    <header>
+        <p class="eyebrow">Hermes SAST</p>
+        <h1>Relatorio de seguranca</h1>
+        <p>Analise estatica defensiva para codigo autorizado, com priorizacao por severidade, contexto tecnico e filtros locais no proprio arquivo.</p>
+    </header>
 
-    <div class="summary">
-        <div class="metric">Arquivos<strong>{metadata.get("total_files_scanned", 0)}</strong></div>
-        <div class="metric">Findings<strong>{len(findings)}</strong></div>
-        <div class="metric">Risk Score<strong>{metadata.get("risk_score", 0)}</strong></div>
-        <div class="metric">Severidade maxima<strong>{escape(str(metadata.get("highest_severity", "NONE")))}</strong></div>
-    </div>
+    <main>
+        <section class="summary" aria-label="Metricas principais">
+            <div class="metric"><span>Arquivos</span><strong>{metadata.get("total_files_scanned", 0)}</strong><small>Total analisado</small></div>
+            <div class="metric"><span>Findings</span><strong id="visible-count">{len(findings)}</strong><small>Visiveis apos filtros</small></div>
+            <div class="metric"><span>Risk score</span><strong>{metadata.get("risk_score", 0)}</strong><small>Pontuacao heuristica</small></div>
+            <div class="metric"><span>Severidade maxima</span><strong>{escape(str(metadata.get("highest_severity", "NONE")))}</strong><small>Maior impacto encontrado</small></div>
+        </section>
 
-    <h2>Resumo Executivo</h2>
-    <p><strong>Modo:</strong> {escape(str(metadata.get("scan_mode", "quick")))}</p>
-    <p><strong>Categorias principais:</strong> {escape(", ".join(metadata.get("top_categories", [])) or "Nenhuma")}</p>
-    <p><strong>Tipos principais:</strong> {escape(", ".join(metadata.get("top_vulnerability_types", [])) or "Nenhum")}</p>
-    <p><strong>Superficies detectadas:</strong> {escape(surfaces)}</p>
+        <section class="executive-grid">
+            <div class="panel">
+                <h2>Resumo executivo</h2>
+                <div class="facts">
+                    <div class="fact"><span>Modo</span><strong>{escape(str(metadata.get("scan_mode", "quick")))}</strong></div>
+                    <div class="fact"><span>Validados</span><strong>{metadata.get("validated_findings_count", 0)}</strong></div>
+                    <div class="fact"><span>Categorias principais</span><strong>{format_list(metadata.get("top_categories", []), "Nenhuma")}</strong></div>
+                    <div class="fact"><span>Tipos principais</span><strong>{format_list(metadata.get("top_vulnerability_types", []), "Nenhum")}</strong></div>
+                </div>
+            </div>
+            <div class="panel">
+                <h2>Distribuicao</h2>
+                <div class="severity-stack">{severity_cards}</div>
+            </div>
+        </section>
 
-    <h2>Findings</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Tipo</th>
-                <th>Categoria</th>
-                <th>Severidade</th>
-                <th>Arquivo</th>
-                <th>Linha</th>
-                <th>Validacao</th>
-                <th>OWASP</th>
-                <th>Evidencia</th>
-                <th>Sugestao</th>
-            </tr>
-        </thead>
-        <tbody>{rows}</tbody>
-    </table>
+        <section class="panel">
+            <h2>Findings</h2>
+            <div class="toolbar">
+                <input id="search" type="search" placeholder="Buscar por arquivo, tipo, evidencia ou sugestao">
+                <select id="severity-filter" aria-label="Filtrar por severidade">
+                    <option value="">Todas severidades</option>
+                    {severity_options}
+                </select>
+                <select id="category-filter" aria-label="Filtrar por categoria">
+                    <option value="">Todas categorias</option>
+                    {category_options}
+                </select>
+                <button id="reset-filters" type="button">Limpar filtros</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Severidade</th>
+                            <th>Tipo</th>
+                            <th>Categoria</th>
+                            <th>Arquivo</th>
+                            <th>Linha</th>
+                            <th>Validacao</th>
+                            <th>CVSS</th>
+                            <th>Detalhes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="findings-body"></tbody>
+                </table>
+            </div>
+            <div id="empty-state" class="empty" hidden>Nenhum risco encontrado para os filtros atuais.</div>
+        </section>
+
+        <section class="panel">
+            <h2>Modelo de ameacas</h2>
+            <div class="surfaces">{surface_cards}</div>
+        </section>
+    </main>
+
+    <script id="report-data" type="application/json">{report_json}</script>
+    <script>
+        const report = JSON.parse(document.getElementById("report-data").textContent);
+        const findings = report.findings || [];
+        const body = document.getElementById("findings-body");
+        const emptyState = document.getElementById("empty-state");
+        const visibleCount = document.getElementById("visible-count");
+        const searchInput = document.getElementById("search");
+        const severityFilter = document.getElementById("severity-filter");
+        const categoryFilter = document.getElementById("category-filter");
+        const resetButton = document.getElementById("reset-filters");
+
+        function text(value) {{
+            return value === null || value === undefined || value === "" ? "N/A" : String(value);
+        }}
+
+        function escapeHtml(value) {{
+            return text(value)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }}
+
+        function badgeClass(severity) {{
+            const normalized = text(severity).toLowerCase();
+            return ["critical", "high", "medium", "low"].includes(normalized) ? `badge-${{normalized}}` : "badge-neutral";
+        }}
+
+        function matchesFilters(finding) {{
+            const query = searchInput.value.trim().toLowerCase();
+            const severity = severityFilter.value;
+            const category = categoryFilter.value;
+            const haystack = [
+                finding.type,
+                finding.category,
+                finding.severity,
+                finding.file,
+                finding.full_path,
+                finding.evidence,
+                finding.fix_suggestion,
+                finding.recommendation,
+                finding.owasp,
+                finding.cwe
+            ].map(text).join(" ").toLowerCase();
+
+            return (!query || haystack.includes(query))
+                && (!severity || finding.severity === severity)
+                && (!category || finding.category === category);
+        }}
+
+        function renderDetail(finding) {{
+            const suggestion = finding.fix_suggestion || finding.recommendation || "Sem sugestao registrada.";
+            const dataFlow = Array.isArray(finding.data_flow) && finding.data_flow.length
+                ? finding.data_flow.map(step => `${{text(step.stage)}}: ${{text(step.detail || step.value || step.name)}}`).join("\\n")
+                : "Fluxo de dados nao informado.";
+
+            return `
+                <tr class="detail-row" hidden>
+                    <td colspan="8">
+                        <div class="detail">
+                            <div class="detail-box"><strong>Evidencia</strong><code>${{escapeHtml(finding.evidence)}}</code></div>
+                            <div class="detail-box"><strong>Sugestao</strong><p>${{escapeHtml(suggestion)}}</p></div>
+                            <div class="detail-box"><strong>Mapeamento</strong><p>OWASP: ${{escapeHtml(finding.owasp)}}<br>CWE: ${{escapeHtml(finding.cwe)}}<br>Regra: ${{escapeHtml(finding.rule_id)}}</p></div>
+                            <div class="detail-box"><strong>Fluxo de dados</strong><code>${{escapeHtml(dataFlow)}}</code></div>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }}
+
+        function renderRows() {{
+            const visible = findings.filter(matchesFilters);
+            visibleCount.textContent = visible.length;
+            emptyState.hidden = visible.length !== 0;
+
+            if (!visible.length) {{
+                body.innerHTML = "";
+                return;
+            }}
+
+            body.innerHTML = visible.map((finding, index) => `
+                <tr>
+                    <td><span class="badge ${{badgeClass(finding.severity)}}">${{escapeHtml(finding.severity)}}</span></td>
+                    <td>${{escapeHtml(finding.type)}}</td>
+                    <td>${{escapeHtml(finding.category)}}</td>
+                    <td>${{escapeHtml(finding.file)}}</td>
+                    <td>${{escapeHtml(finding.line)}}</td>
+                    <td>${{escapeHtml(finding.validation_status)}}</td>
+                    <td>${{escapeHtml(finding.cvss_score)}} ${{escapeHtml(finding.cvss_severity)}}</td>
+                    <td><button type="button" class="detail-toggle" data-index="${{index}}">Abrir</button></td>
+                </tr>
+                ${{renderDetail(finding)}}
+            `).join("");
+
+            body.querySelectorAll(".detail-toggle").forEach((button) => {{
+                button.addEventListener("click", () => {{
+                    const detailRow = button.closest("tr").nextElementSibling;
+                    const isHidden = detailRow.hidden;
+                    detailRow.hidden = !isHidden;
+                    button.textContent = isHidden ? "Fechar" : "Abrir";
+                }});
+            }});
+        }}
+
+        [searchInput, severityFilter, categoryFilter].forEach((control) => {{
+            control.addEventListener("input", renderRows);
+        }});
+
+        resetButton.addEventListener("click", () => {{
+            searchInput.value = "";
+            severityFilter.value = "";
+            categoryFilter.value = "";
+            renderRows();
+        }});
+
+        renderRows();
+    </script>
 </body>
 </html>
 """
