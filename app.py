@@ -305,7 +305,7 @@ def render_donut(data, names, values, title, color_map=None):
     )
     fig.update_traces(textposition="inside", textinfo="percent+label", marker_line_width=2, marker_line_color="#ffffff")
     fig.update_layout(
-        title=dict(text=title, font=dict(size=16, color="#0f172a")),
+        title=dict(text=title, font=dict(size=16)),
         margin=dict(l=8, r=8, t=52, b=8),
         showlegend=True,
         legend=dict(orientation="h", y=-0.08, x=0),
@@ -374,31 +374,88 @@ st.markdown(
     """
     <style>
         :root {
-            --hermes-navy: #0f172a;
-            --hermes-blue: #1d4ed8;
-            --hermes-red: #b91c1c;
-            --hermes-border: #e2e8f0;
-            --hermes-muted: #64748b;
-            --hermes-bg: #f8fafc;
+            color-scheme: light dark;
+            --hermes-bg: #f6f8fb;
+            --hermes-surface: #ffffff;
+            --hermes-surface-raised: #ffffff;
+            --hermes-surface-muted: #eef3f8;
+            --hermes-text: #111827;
+            --hermes-heading: #0f172a;
+            --hermes-muted: #5f6f82;
+            --hermes-border: #d9e2ec;
+            --hermes-accent: #2563eb;
+            --hermes-accent-strong: #1e40af;
+            --hermes-danger: #dc2626;
+            --hermes-warning: #f97316;
+            --hermes-success: #0f766e;
+            --hermes-sidebar-bg: linear-gradient(180deg, #08111f 0%, #111827 58%, #172033 100%);
+            --hermes-sidebar-text: #e5e7eb;
+            --hermes-sidebar-muted: #93c5fd;
+            --hermes-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+            --hermes-shadow-soft: 0 8px 18px rgba(15, 23, 42, 0.06);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --hermes-bg: #0b1220;
+                --hermes-surface: #111827;
+                --hermes-surface-raised: #162033;
+                --hermes-surface-muted: #1d293d;
+                --hermes-text: #e5e7eb;
+                --hermes-heading: #f8fafc;
+                --hermes-muted: #a8b3c3;
+                --hermes-border: #334155;
+                --hermes-accent: #60a5fa;
+                --hermes-accent-strong: #93c5fd;
+                --hermes-danger: #f87171;
+                --hermes-warning: #fb923c;
+                --hermes-success: #2dd4bf;
+                --hermes-sidebar-bg: linear-gradient(180deg, #020617 0%, #0f172a 58%, #111827 100%);
+                --hermes-sidebar-text: #f1f5f9;
+                --hermes-sidebar-muted: #93c5fd;
+                --hermes-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+                --hermes-shadow-soft: 0 10px 24px rgba(0, 0, 0, 0.28);
+            }
+        }
+
+        [data-theme="dark"] {
+            --hermes-bg: #0b1220;
+            --hermes-surface: #111827;
+            --hermes-surface-raised: #162033;
+            --hermes-surface-muted: #1d293d;
+            --hermes-text: #e5e7eb;
+            --hermes-heading: #f8fafc;
+            --hermes-muted: #a8b3c3;
+            --hermes-border: #334155;
+            --hermes-accent: #60a5fa;
+            --hermes-accent-strong: #93c5fd;
+            --hermes-danger: #f87171;
+            --hermes-warning: #fb923c;
+            --hermes-success: #2dd4bf;
+            --hermes-sidebar-bg: linear-gradient(180deg, #020617 0%, #0f172a 58%, #111827 100%);
+            --hermes-sidebar-text: #f1f5f9;
+            --hermes-sidebar-muted: #93c5fd;
+            --hermes-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+            --hermes-shadow-soft: 0 10px 24px rgba(0, 0, 0, 0.28);
         }
 
         .stApp {
             background: var(--hermes-bg);
-            color: #0f172a;
+            color: var(--hermes-text);
         }
 
         [data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #08111f 0%, #111827 58%, #172033 100%);
+            background: var(--hermes-sidebar-bg);
         }
 
         [data-testid="stSidebar"] * {
-            color: #e5e7eb;
+            color: var(--hermes-sidebar-text);
         }
 
         [data-testid="stSidebar"] label,
         [data-testid="stSidebar"] p,
         [data-testid="stSidebar"] span {
-            color: #e5e7eb !important;
+            color: var(--hermes-sidebar-text) !important;
         }
 
         [data-testid="stSidebar"] div[data-baseweb="select"] > div,
@@ -422,7 +479,7 @@ st.markdown(
 
         .sidebar-brand p {
             margin: 5px 0 0;
-            color: #93c5fd !important;
+            color: var(--hermes-sidebar-muted) !important;
             font-size: 13px;
             text-transform: uppercase;
             font-weight: 700;
@@ -430,17 +487,17 @@ st.markdown(
 
         .main-header {
             padding: 26px 30px;
-            background: linear-gradient(135deg, #ffffff 0%, #eef6ff 100%);
+            background: linear-gradient(135deg, var(--hermes-surface-raised) 0%, var(--hermes-surface-muted) 100%);
             border: 1px solid var(--hermes-border);
             border-radius: 8px;
-            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+            box-shadow: var(--hermes-shadow);
             margin-bottom: 22px;
         }
 
         .main-header h1 {
             margin: 0;
             font-size: 34px;
-            color: #0f172a;
+            color: var(--hermes-heading);
             letter-spacing: 0;
         }
 
@@ -455,8 +512,8 @@ st.markdown(
             margin-top: 14px;
             padding: 8px 12px;
             border-radius: 999px;
-            background: #dbeafe;
-            color: #1e3a8a;
+            background: color-mix(in srgb, var(--hermes-accent) 18%, transparent);
+            color: var(--hermes-accent-strong);
             font-weight: 700;
             font-size: 13px;
         }
@@ -464,11 +521,11 @@ st.markdown(
         .metric-card {
             min-height: 112px;
             padding: 18px;
-            background: #ffffff;
+            background: var(--hermes-surface-raised);
             border: 1px solid var(--hermes-border);
-            border-top: 4px solid var(--hermes-blue);
+            border-top: 4px solid var(--hermes-accent);
             border-radius: 8px;
-            box-shadow: 0 12px 24px rgba(15, 23, 42, 0.06);
+            box-shadow: var(--hermes-shadow-soft);
         }
 
         .metric-card .metric-label {
@@ -482,23 +539,23 @@ st.markdown(
         }
 
         .metric-card strong {
-            color: #0f172a;
+            color: var(--hermes-heading);
             font-size: 34px;
             line-height: 1;
         }
 
         .executive-box {
             padding: 22px;
-            background: #ffffff;
+            background: var(--hermes-surface-raised);
             border: 1px solid var(--hermes-border);
-            border-left: 5px solid var(--hermes-blue);
+            border-left: 5px solid var(--hermes-accent);
             border-radius: 8px;
-            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+            box-shadow: var(--hermes-shadow-soft);
         }
 
         .executive-box h3 {
             margin-top: 0;
-            color: #0f172a;
+            color: var(--hermes-heading);
         }
 
         .executive-grid {
@@ -509,8 +566,8 @@ st.markdown(
 
         .executive-item {
             padding: 12px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: var(--hermes-surface-muted);
+            border: 1px solid var(--hermes-border);
             border-radius: 8px;
         }
 
@@ -525,22 +582,22 @@ st.markdown(
         .executive-item strong {
             display: block;
             margin-top: 4px;
-            color: #0f172a;
+            color: var(--hermes-heading);
         }
 
         .stButton > button,
         .stDownloadButton > button {
             border-radius: 8px;
-            border: 1px solid #1e3a8a;
-            background: #1e3a8a;
+            border: 1px solid var(--hermes-accent);
+            background: var(--hermes-accent);
             color: #ffffff;
             font-weight: 800;
         }
 
         .stButton > button:hover,
         .stDownloadButton > button:hover {
-            border-color: #b91c1c;
-            background: #b91c1c;
+            border-color: var(--hermes-danger);
+            background: var(--hermes-danger);
             color: #ffffff;
         }
 
@@ -548,58 +605,58 @@ st.markdown(
             border: 1px solid var(--hermes-border);
             border-radius: 8px;
             overflow: hidden;
-            box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
+            box-shadow: var(--hermes-shadow-soft);
         }
 
         div[data-testid="stExpander"] {
-            background: #ffffff;
+            background: var(--hermes-surface-raised);
             border: 1px solid var(--hermes-border);
             border-radius: 8px;
-            box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
+            box-shadow: var(--hermes-shadow-soft);
         }
 
         .upload-panel {
             padding: 34px;
-            background: #ffffff;
-            border: 2px dashed #93c5fd;
+            background: var(--hermes-surface-raised);
+            border: 2px dashed color-mix(in srgb, var(--hermes-accent) 55%, var(--hermes-border));
             border-radius: 8px;
             margin: 12px auto 22px;
             max-width: 860px;
             text-align: center;
-            box-shadow: 0 16px 38px rgba(15, 23, 42, 0.08);
+            box-shadow: var(--hermes-shadow);
         }
 
         .upload-panel strong {
             display: block;
-            color: #0f172a;
+            color: var(--hermes-heading);
             font-size: 30px;
             margin-bottom: 10px;
         }
 
         .upload-panel span {
-            color: #64748b;
+            color: var(--hermes-muted);
             font-size: 15px;
             line-height: 1.6;
         }
 
         .upload-meta {
             padding: 16px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: var(--hermes-surface-muted);
+            border: 1px solid var(--hermes-border);
             border-radius: 8px;
             text-align: left;
         }
 
         .upload-meta span {
             display: block;
-            color: #64748b;
+            color: var(--hermes-muted);
             font-size: 12px;
             font-weight: 800;
             text-transform: uppercase;
         }
 
         .upload-meta strong {
-            color: #0f172a;
+            color: var(--hermes-heading);
             font-size: 18px;
         }
 
@@ -607,8 +664,8 @@ st.markdown(
             max-width: 860px;
             margin: 0 auto 24px;
             padding: 20px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: var(--hermes-surface-muted);
+            border: 1px solid var(--hermes-border);
             border-radius: 8px;
         }
 
@@ -619,11 +676,11 @@ st.markdown(
 
         .secondary-panel p {
             margin-top: 0;
-            color: #64748b;
+            color: var(--hermes-muted);
         }
 
         h2, h3 {
-            color: #0f172a;
+            color: var(--hermes-heading);
             letter-spacing: 0;
         }
     </style>
