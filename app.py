@@ -16,21 +16,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 SUPPORTED_TYPES = ["py", "html", "htm", "js", "diff", "json", "txt", "env"]
 UPLOAD_TYPES = ["py", "html", "htm", "js"]
 SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-SAMPLE_TARGETS = {
-    "API vulneravel": PROJECT_ROOT / "samples" / "vulnerable_api.py",
-    "Frontend AI": PROJECT_ROOT / "samples" / "vulnerable_frontend_ai.html",
-    "LLM app": PROJECT_ROOT / "samples" / "vulnerable_llm_app.py",
-    "Pagina HTML": PROJECT_ROOT / "samples" / "vulnerable_page.html",
-    "Script JS": PROJECT_ROOT / "samples" / "vulnerable_script.js",
-    "Data Flow Python": PROJECT_ROOT / "samples" / "data_flow_vulnerable.py",
-    "Threat Model App": PROJECT_ROOT / "samples" / "threat_model_app.py",
-    "Diff local": PROJECT_ROOT / "samples" / "sample.diff",
-    "Dependencias Python": PROJECT_ROOT / "samples" / "dependency_examples" / "requirements.txt",
-    "Dependencias JS": PROJECT_ROOT / "samples" / "dependency_examples" / "package.json",
-    "Diretorio samples": PROJECT_ROOT / "samples",
-}
-
-
 def count_severity(findings, severity):
     return sum(1 for finding in findings if finding.severity == severity)
 
@@ -660,25 +645,6 @@ st.markdown(
             font-size: 18px;
         }
 
-        .secondary-panel {
-            max-width: 860px;
-            margin: 0 auto 24px;
-            padding: 20px;
-            background: var(--hermes-surface-muted);
-            border: 1px solid var(--hermes-border);
-            border-radius: 8px;
-        }
-
-        .secondary-panel h3 {
-            margin-top: 0;
-            margin-bottom: 4px;
-        }
-
-        .secondary-panel p {
-            margin-top: 0;
-            color: var(--hermes-muted);
-        }
-
         h2, h3 {
             color: var(--hermes-heading);
             letter-spacing: 0;
@@ -688,22 +654,24 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-with st.sidebar:
-    st.markdown(
-        """
-        <div class="sidebar-brand">
-            <h1>Hermes SAST</h1>
-            <p>Static Security Scanner</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.subheader("Navegacao")
-    navigation = st.radio(
-        "Selecione a area",
-        ["Dashboard", "Riscos", "Relatorios", "Sobre"],
-        label_visibility="collapsed",
-    )
+navigation = "Dashboard"
+if "scan_result" in st.session_state:
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="sidebar-brand">
+                <h1>Hermes SAST</h1>
+                <p>Static Security Scanner</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.subheader("Navegacao")
+        navigation = st.radio(
+            "Selecione a area",
+            ["Dashboard", "Riscos", "Relatorios", "Sobre"],
+            label_visibility="collapsed",
+        )
 if "scan_result" not in st.session_state:
     st.markdown(
         """
@@ -718,11 +686,10 @@ if "scan_result" not in st.session_state:
     upload_col_left, upload_col_center, upload_col_right = st.columns([1, 2.2, 1])
     with upload_col_center:
         uploaded_file = st.file_uploader(
-            "Envie um arquivo para iniciar",
+            "Anexar codigo",
             type=UPLOAD_TYPES,
             label_visibility="visible",
         )
-        upload_scan_mode = st.radio("Modo de análise", ["quick", "deep"], horizontal=True, key="upload_scan_mode")
 
         if uploaded_file is not None:
             detected_type = detect_file_type(uploaded_file.name)
@@ -737,43 +704,7 @@ if "scan_result" not in st.session_state:
 
             if st.button("Analisar arquivo", type="primary", width="stretch"):
                 selected_path = save_uploaded_file(uploaded_file)
-                run_analysis(selected_path, uploaded_file.name, upload_scan_mode, uploaded_file=uploaded_file)
-                st.rerun()
-        else:
-            st.info("Nenhuma análise executada ainda. Envie um arquivo para iniciar.")
-
-    st.markdown(
-        """
-        <section class="secondary-panel">
-            <h3>Ou escolha uma opção de teste</h3>
-            <p>Use exemplos vulneráveis do projeto ou analise um diretório local para validar o dashboard.</p>
-        </section>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    test_col_1, test_col_2 = st.columns(2)
-    with test_col_1:
-        st.subheader("Exemplo rapido")
-        sample_label = st.selectbox("Escolha um exemplo", list(SAMPLE_TARGETS.keys()))
-        sample_mode = st.radio("Modo do exemplo", ["quick", "deep"], horizontal=True, key="sample_scan_mode")
-        if st.button("Analisar exemplo", type="primary", width="stretch"):
-            selected_path = SAMPLE_TARGETS[sample_label]
-            run_analysis(selected_path, f"{sample_label} ({selected_path})", sample_mode)
-            st.rerun()
-
-    with test_col_2:
-        st.subheader("Diretório local")
-        directory_input = st.text_input("Diretório para analisar", value=str(PROJECT_ROOT / "samples"))
-        directory_mode = st.radio("Modo do diretório", ["quick", "deep"], horizontal=True, key="directory_scan_mode")
-        if st.button("Analisar diretório", type="primary", width="stretch"):
-            selected_path = Path(directory_input)
-            if not selected_path.is_absolute():
-                selected_path = PROJECT_ROOT / selected_path
-            if not selected_path.exists():
-                st.error(f"Caminho nao encontrado: {selected_path}")
-            else:
-                run_analysis(selected_path, selected_path, directory_mode)
+                run_analysis(selected_path, uploaded_file.name, "quick", uploaded_file=uploaded_file)
                 st.rerun()
 
     st.stop()
