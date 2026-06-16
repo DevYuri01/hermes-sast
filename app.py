@@ -689,6 +689,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+has_scan_result = "scan_result" in st.session_state
+
 with st.sidebar:
     if LOGO_PATH.exists():
         st.image(str(LOGO_PATH), width=180)
@@ -706,7 +708,12 @@ with st.sidebar:
         "Selecione a area",
         ["Dashboard", "Riscos", "Relatorios", "Sobre"],
         label_visibility="collapsed",
+        disabled=not has_scan_result,
     )
+    if has_scan_result:
+        st.success("Analise concluida. Navegacao liberada.")
+    else:
+        st.info("Analise um arquivo, exemplo ou diretorio para liberar as secoes.")
 if "scan_result" not in st.session_state:
     logo_col_left, logo_col_center, logo_col_right = st.columns([1, 1.2, 1])
     with logo_col_center:
@@ -791,11 +798,18 @@ findings = result["findings"]
 metadata = result["metadata"]
 
 target_text = st.session_state.get("scan_target", "Analise concluida")
+navigation_headers = {
+    "Dashboard": ("Dashboard", "Visao geral dos riscos encontrados na analise estatica"),
+    "Riscos": ("Riscos", "Findings filtrados e detalhes tecnicos para revisao"),
+    "Relatorios": ("Relatorios", "Exportacao dos resultados em JSON, CSV e HTML"),
+    "Sobre": ("Sobre", "Contexto da ferramenta e da analise atual"),
+}
+page_title, page_description = navigation_headers.get(navigation, navigation_headers["Dashboard"])
 st.markdown(
     f"""
     <section class="main-header">
-        <h1>Dashboard</h1>
-        <p>Visao geral dos riscos encontrados na analise estatica</p>
+        <h1>{page_title}</h1>
+        <p>{page_description}</p>
         <span class="target-pill">Alvo analisado: {target_text}</span>
     </section>
     """,
@@ -916,17 +930,13 @@ filtered_findings = [
 
 st.divider()
 
-overview_tab, vulnerabilities_tab, reports_tab, technical_tab = st.tabs(
-    ["Visao Geral", "Vulnerabilidades", "Relatorios", "Detalhes Tecnicos"]
-)
-
 risk_level_colors = {
     "Grave": "#dc2626",
     "Médio": "#f97316",
     "Baixo": "#0f766e",
 }
 
-with overview_tab:
+if navigation == "Dashboard":
     chart_col_1, chart_col_2, chart_col_3, chart_col_4 = st.columns(4)
     risk_level_counts = (
         filtered_df["risk_level"]
@@ -1001,7 +1011,7 @@ with overview_tab:
             "como indicativo de certeza da regra."
         )
 
-with vulnerabilities_tab:
+if navigation == "Riscos":
     st.subheader("Findings")
     if filtered_df.empty:
         st.info("Nenhum finding encontrado para os filtros selecionados.")
@@ -1024,7 +1034,14 @@ with vulnerabilities_tab:
         ]
         st.dataframe(filtered_df[table_columns].style.apply(style_severity, axis=1), width="stretch", hide_index=True)
 
-with reports_tab:
+    st.subheader("Detalhes Tecnicos")
+    if filtered_findings:
+        for index, finding in enumerate(filtered_findings, start=1):
+            render_finding_detail(finding, index)
+    else:
+        st.info("Nenhum finding encontrado para os filtros selecionados.")
+
+if navigation == "Relatorios":
     st.subheader("Relatorios")
     report_json = dataframe_to_json(filtered_df, metadata)
     report_col_1, report_col_2, report_col_3 = st.columns(3)
@@ -1041,17 +1058,13 @@ with reports_tab:
         else:
             st.info("Relatorio HTML disponivel apos a analise.")
 
-with technical_tab:
-    st.subheader("Detalhes Tecnicos")
-    if filtered_findings:
-        for index, finding in enumerate(filtered_findings, start=1):
-            render_finding_detail(finding, index)
-    else:
-        st.info("Nenhum finding encontrado para os filtros selecionados.")
-
-if navigation == "Riscos":
-    st.info("Use a aba Vulnerabilidades para revisar a tabela de riscos filtrados.")
-elif navigation == "Relatorios":
-    st.info("Use a aba Relatorios para baixar JSON, CSV e HTML.")
-elif navigation == "Sobre":
+if navigation == "Sobre":
+    st.subheader("Sobre o Hermes SAST")
     st.info("Hermes SAST e uma ferramenta local e defensiva de analise estatica para apoiar revisoes AppSec.")
+    st.write(
+        "O Hermes faz analise estatica e heuristica: ele le o codigo local, procura padroes de risco "
+        "e nao executa ataques. Priorize riscos criticos e altos, valide manualmente os achados e use "
+        "a confianca como indicativo de certeza da regra."
+    )
+    st.write(f"**Alvo analisado:** {target_text}")
+    st.write(f"**Modo usado:** {metadata.get('scan_mode', st.session_state.get('scan_mode', 'quick'))}")
