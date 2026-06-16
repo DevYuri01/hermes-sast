@@ -17,6 +17,7 @@ LOGO_PATH = PROJECT_ROOT / "assets" / "hermes_logo.png"
 SUPPORTED_TYPES = ["py", "html", "htm", "js", "diff", "json", "txt", "env"]
 UPLOAD_TYPES = ["py", "html", "htm", "js"]
 SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+NAVIGATION_OPTIONS = ["Dashboard", "Riscos", "Relatorios", "Sobre"]
 SAMPLE_TARGETS = {
     "API vulneravel": PROJECT_ROOT / "samples" / "vulnerable_api.py",
     "Frontend AI": PROJECT_ROOT / "samples" / "vulnerable_frontend_ai.html",
@@ -229,6 +230,7 @@ def run_analysis(selected_path, display_target, scan_mode, uploaded_file=None):
     st.session_state["scan_mode"] = scan_mode
     st.session_state["html_report_path"] = str(html_report_path)
     st.session_state["analyzed_file"] = str(display_target)
+    st.session_state["navigation"] = "Dashboard"
 
 
 def ensure_columns(df):
@@ -680,6 +682,29 @@ st.markdown(
             color: var(--hermes-muted);
         }
 
+        .top-nav-panel {
+            padding: 18px 22px;
+            margin: 0 0 14px;
+            background: var(--hermes-surface-raised);
+            border: 1px solid var(--hermes-border);
+            border-left: 5px solid var(--hermes-accent);
+            border-radius: 8px;
+            box-shadow: var(--hermes-shadow-soft);
+        }
+
+        .top-nav-panel strong {
+            display: block;
+            color: var(--hermes-heading);
+            font-size: 18px;
+        }
+
+        .top-nav-panel span {
+            display: block;
+            margin-top: 4px;
+            color: var(--hermes-muted);
+            font-size: 14px;
+        }
+
         h2, h3 {
             color: var(--hermes-heading);
             letter-spacing: 0;
@@ -688,8 +713,6 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-
-has_scan_result = "scan_result" in st.session_state
 
 with st.sidebar:
     if LOGO_PATH.exists():
@@ -703,17 +726,7 @@ with st.sidebar:
         """,
         unsafe_allow_html=True,
     )
-    st.subheader("Navegacao")
-    navigation = st.radio(
-        "Selecione a area",
-        ["Dashboard", "Riscos", "Relatorios", "Sobre"],
-        label_visibility="collapsed",
-        disabled=not has_scan_result,
-    )
-    if has_scan_result:
-        st.success("Analise concluida. Navegacao liberada.")
-    else:
-        st.info("Analise um arquivo, exemplo ou diretorio para liberar as secoes.")
+
 if "scan_result" not in st.session_state:
     logo_col_left, logo_col_center, logo_col_right = st.columns([1, 1.2, 1])
     with logo_col_center:
@@ -798,6 +811,25 @@ findings = result["findings"]
 metadata = result["metadata"]
 
 target_text = st.session_state.get("scan_target", "Analise concluida")
+if st.session_state.get("navigation") not in NAVIGATION_OPTIONS:
+    st.session_state["navigation"] = "Dashboard"
+
+st.markdown(
+    """
+    <section class="top-nav-panel">
+        <strong>Navegacao da analise</strong>
+        <span>Escolha a area que deseja revisar apos o Hermes finalizar a leitura do codigo.</span>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+navigation = st.radio(
+    "Navegacao da analise",
+    NAVIGATION_OPTIONS,
+    horizontal=True,
+    key="navigation",
+    label_visibility="collapsed",
+)
 navigation_headers = {
     "Dashboard": ("Dashboard", "Visao geral dos riscos encontrados na analise estatica"),
     "Riscos": ("Riscos", "Findings filtrados e detalhes tecnicos para revisao"),
