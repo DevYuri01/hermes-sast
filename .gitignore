@@ -30,5 +30,8 @@ dashboard-web/.env
 dashboard-web/node_modules/
 dashboard-web/vendor/
 dashboard-web/storage/
+dashboard-web/bootstrap/cache/
 dashboard-web/public/build/
+dashboard-web/public/hermes/dashboard.css
+dashboard-web/public/hermes/dashboard.js
 dashboard-web/tmp_*.php
