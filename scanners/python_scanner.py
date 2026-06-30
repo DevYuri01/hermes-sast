@@ -6,7 +6,16 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT_ROOT))
 
-from core.enrichment import fix_suggestion_for, infer_validation, rule_id, simple_data_flow
+from core.enrichment import (
+    FLOW_SENSITIVE_TYPES,
+    calibrate_flow_confidence,
+    fix_suggestion_for,
+    infer_validation,
+    mask_secret_evidence,
+    rule_id,
+    should_suppress_finding,
+    simple_data_flow,
+)
 from core.finding import Finding
 from core.vulnerability_db import get_vulnerability
 
@@ -18,6 +27,10 @@ ID_NAMES = {"id", "user_id", "account_id", "document_id", "profile_id"}
 LLM_NAMES = {"llm", "openai", "claude", "chatgpt", "completion", "chat", "model"}
 SECRET_NAMES = {"api_key", "api-key", "token", "jwt", "secret", "password", "bearer", "private_key", "private-key", "aws_access_key_id"}
 SENSITIVE_PROMPT_HINTS = {"system", "developer", "internal", "admin", "secret", "credential", "tool"}
+SENSITIVE_RANDOM_TARGETS = {"token", "secret", "password", "passwd", "session", "jwt", "otp", "code", "reset"}
+SENSITIVE_RESPONSE_HINTS = {"password", "passwd", "secret", "token", "jwt", "api_key", "private_key"}
+AUTH_REQUIRED_ROUTE_HINTS = {"/admin", "/delete", "/update", "/settings", "/upload", "/billing", "/account", "/profile", "/manage"}
+RATE_LIMIT_ROUTE_HINTS = {"/login", "/signin", "/reset", "/password", "/otp", "/search", "/upload"}
 
 
 class HermesPythonAnalyzer(ast.NodeVisitor):
@@ -64,6 +77,15 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
                 confidence="HIGH",
             )
 
+        if self.uses_insecure_random_for_sensitive_value(target_names, node.value):
+            self.add_finding(
+                "Insecure Randomness",
+                node,
+                variable=", ".join(target_names),
+                evidence=self.line_text(node),
+                confidence="MEDIUM",
+            )
+
         if self.looks_like_prompt_name(target_names) and self.expr_uses_taint_or_input(node.value):
             confidence = "HIGH" if self.expr_has_sensitive_instruction(node.value) else "MEDIUM"
             self.add_finding(
@@ -105,6 +127,9 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
                 self.add_finding("Code Injection", node, tainted_arg, self.line_text(node), "HIGH", sink=call_name)
 
         elif call_name in {"requests.get", "requests.post", "httpx.get", "urllib.request.urlopen"}:
+            if self.has_tls_verification_disabled(node):
+                self.add_finding("TLS Verification Disabled", node, "verify", self.line_text(node), "HIGH", sink=call_name)
+
             tainted_arg = self.first_tainted_arg(node)
             if tainted_arg or self.has_direct_source_arg(node):
                 self.add_finding("SSRF", node, tainted_arg or "direct_input", self.line_text(node), "HIGH", sink=call_name)
@@ -128,11 +153,20 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
         elif call_name == "app.run" and self.has_debug_true(node):
             self.add_finding("Flask Debug Mode", node, "debug", self.line_text(node), "HIGH")
 
+        elif call_name in {"hashlib.md5", "hashlib.sha1"} or call_name.lower() in {"md5", "sha1"}:
+            self.add_finding("Weak Cryptography", node, call_name, self.line_text(node), "HIGH", sink=call_name)
+
         elif call_name in {"CORS", "flask_cors.CORS", "cross_origin"} and self.has_permissive_cors(node):
             self.add_finding("Permissive CORS", node, "cors", self.line_text(node), "MEDIUM")
 
         elif call_name.endswith(".execute"):
             self.detect_sql_injection(node)
+
+        elif call_name.endswith(".set_cookie") and self.has_insecure_cookie_options(node):
+            self.add_finding("Insecure Cookie", node, "cookie", self.line_text(node), "MEDIUM", sink=call_name)
+
+        elif call_name == "jsonify" and self.exposes_sensitive_object(node):
+            self.add_finding("Excessive Data Exposure", node, "response", self.line_text(node), "HIGH", sink=call_name)
 
         elif self.is_mass_assignment_call(node):
             self.add_finding("Mass Assignment", node, "request", self.line_text(node), "HIGH")
@@ -155,9 +189,13 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
             return
 
         query = node.args[0]
+        if len(node.args) > 1 or any(keyword.arg in {"params", "parameters"} for keyword in node.keywords):
+            return
 
         if isinstance(query, ast.JoinedStr) or isinstance(query, ast.BinOp):
-            self.add_finding("SQL Injection", node, self.first_arg_name(node), self.line_text(node), "HIGH", sink=self.get_call_name(node))
+            tainted_name = self.find_tainted_name(query)
+            if tainted_name:
+                self.add_finding("SQL Injection", node, tainted_name, self.line_text(node), "HIGH", sink=self.get_call_name(node))
             return
 
         if isinstance(query, ast.Name) and query.id in self.tainted_variables:
@@ -173,27 +211,37 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
         function_source = "\n".join(self.line_text(child) for child in ast.walk(node))
         has_auth_hint = any(hint in function_source for hint in AUTH_HINTS)
         has_rate_limit_hint = has_rate_limit or any(hint in function_source for hint in RATE_LIMIT_HINTS)
+        has_unvalidated_upload = self.has_unvalidated_upload_flow(function_source)
 
         for route in routes:
             route_lower = route.lower()
-            is_sensitive_route = any(word in route_lower for word in ["/admin", "/delete", "/update", "/settings", "/login", "/search", "/upload"])
-            if is_sensitive_route:
-                if not has_auth and not has_auth_hint:
-                    self.add_finding(
-                        "Broken Authentication",
-                        node,
-                        variable=route,
-                        evidence=f"@app.route('{route}') sem auth aparente",
-                        confidence="LOW",
-                    )
-                if not has_rate_limit_hint:
-                    self.add_finding(
-                        "Unrestricted Resource Consumption",
-                        node,
-                        variable=route,
-                        evidence=f"Rota sensivel sem rate limit aparente: {route}",
-                        confidence="LOW",
-                    )
+            needs_auth = any(word in route_lower for word in AUTH_REQUIRED_ROUTE_HINTS)
+            needs_rate_limit = any(word in route_lower for word in RATE_LIMIT_ROUTE_HINTS)
+            if needs_auth and not has_auth and not has_auth_hint:
+                self.add_finding(
+                    "Broken Authentication",
+                    node,
+                    variable=route,
+                    evidence=f"@app.route('{route}') sem auth aparente",
+                    confidence="LOW",
+                )
+            if needs_rate_limit and not has_rate_limit_hint:
+                self.add_finding(
+                    "Unrestricted Resource Consumption",
+                    node,
+                    variable=route,
+                    evidence=f"Rota sensivel sem rate limit aparente: {route}",
+                    confidence="LOW",
+                )
+
+            if "/upload" in route_lower and has_unvalidated_upload:
+                self.add_finding(
+                    "Unrestricted File Upload",
+                    node,
+                    variable=route,
+                    evidence=f"Rota de upload sem validação aparente: {route}",
+                    confidence="MEDIUM",
+                )
 
             if self.route_has_object_id(route) and not has_auth_hint:
                 self.add_finding(
@@ -208,6 +256,10 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
         vuln = get_vulnerability(vuln_type)
         line = getattr(node, "lineno", 0)
         evidence = (evidence or "").strip()
+        if should_suppress_finding(vuln_type, evidence, self.file_path):
+            return
+        if vuln_type == "Hardcoded Secret":
+            evidence = mask_secret_evidence(evidence)
         key = (vuln_type, line, evidence)
 
         if key in self.seen_findings:
@@ -215,6 +267,9 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
 
         self.seen_findings.add(key)
         source = self.taint_sources.get(variable, "")
+        data_flow = self.flow_for(variable, sink, evidence)
+        if vuln_type in FLOW_SENSITIVE_TYPES:
+            confidence = calibrate_flow_confidence(confidence, source, sink, data_flow)
         finding = Finding(
             vuln_type=vuln_type,
             category=vuln["category"],
@@ -233,39 +288,32 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
             rule_id=rule_id("PY", vuln_type),
             source=source,
             sink=sink,
-            data_flow=self.flow_for(variable, sink, evidence),
+            data_flow=data_flow,
             fix_suggestion=fix_suggestion_for(vuln_type, vuln["recommendation"]),
         )
         finding.validation_status, finding.confidence_reason = infer_validation(finding)
         self.findings.append(finding)
 
     def is_source(self, node):
-        if not isinstance(node, ast.Call):
-            return False
-
-        return self.get_call_name(node) in {
-            "input",
-            "request.args.get",
-            "request.form.get",
-            "request.json.get",
-            "request.get_json",
-        }
+        return bool(self.source_name(node))
 
     def record_taint_assignment(self, name, value, node):
         source_name = self.source_name(value)
         if source_name:
             self.taint_sources[name] = source_name
-            self.taint_flows[name] = [
-                {"stage": "Entrada", "detail": source_name},
-                {"stage": "Propagacao", "detail": self.line_text(node)},
-            ]
+            flow = [{"stage": "Entrada", "detail": source_name}]
+            if not (isinstance(value, ast.Call) and self.get_call_name(value) == source_name):
+                flow.append({"stage": "Transformação", "detail": self.expression_text(value)})
+            flow.append({"stage": "Propagação", "detail": self.line_text(node)})
+            self.taint_flows[name] = flow
             return
 
         tainted_name = self.find_tainted_name(value)
         if tainted_name:
             self.taint_sources[name] = self.taint_sources.get(tainted_name, "tainted variable")
             flow = list(self.taint_flows.get(tainted_name, []))
-            flow.append({"stage": "Propagacao", "detail": self.line_text(node)})
+            flow.append({"stage": "Transformação", "detail": self.expression_text(value)})
+            flow.append({"stage": "Propagação", "detail": self.line_text(node)})
             self.taint_flows[name] = flow
 
     def source_name(self, node):
@@ -273,6 +321,10 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
             call_name = self.get_call_name(node)
             if call_name in {"input", "request.args.get", "request.form.get", "request.json.get", "request.get_json"}:
                 return call_name
+        for child in ast.iter_child_nodes(node):
+            source_name = self.source_name(child)
+            if source_name:
+                return source_name
         return ""
 
     def flow_for(self, variable, sink, evidence):
@@ -416,6 +468,66 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
             for keyword in node.keywords
         )
 
+    def has_tls_verification_disabled(self, node):
+        for keyword in node.keywords:
+            if keyword.arg in {"verify", "ssl"} and isinstance(keyword.value, ast.Constant) and keyword.value.value is False:
+                return True
+        return False
+
+    def uses_insecure_random_for_sensitive_value(self, target_names, value):
+        if not target_names:
+            return False
+
+        target_text = " ".join(target_names).lower()
+        if not any(name in target_text for name in SENSITIVE_RANDOM_TARGETS):
+            return False
+
+        return self.contains_call_name(
+            value,
+            {
+                "random.random",
+                "random.randint",
+                "random.randrange",
+                "random.choice",
+                "random.choices",
+                "random.getrandbits",
+            },
+        )
+
+    def has_insecure_cookie_options(self, node):
+        cookie_flags = {
+            keyword.arg: keyword.value
+            for keyword in node.keywords
+            if keyword.arg in {"secure", "httponly", "samesite"}
+        }
+        if not cookie_flags:
+            return True
+
+        for flag in ("secure", "httponly"):
+            value = cookie_flags.get(flag)
+            if value is None or not (isinstance(value, ast.Constant) and value.value is True):
+                return True
+
+        samesite = cookie_flags.get("samesite")
+        if samesite is None:
+            return True
+        if isinstance(samesite, ast.Constant) and str(samesite.value).lower() in {"", "none"}:
+            return True
+        return False
+
+    def exposes_sensitive_object(self, node):
+        text = ast.unparse(node).lower() if hasattr(ast, "unparse") else self.line_text(node).lower()
+        if "__dict__" in text or "vars(" in text:
+            return True
+        return any(hint in text for hint in SENSITIVE_RESPONSE_HINTS)
+
+    def has_unvalidated_upload_flow(self, function_source):
+        lowered = function_source.lower()
+        if "request.files" not in lowered or ".save(" not in lowered:
+            return False
+        validation_hints = {"secure_filename", "allowed_file", "mimetype", "content_type", "max_content_length"}
+        return not any(hint in lowered for hint in validation_hints)
+
     def has_permissive_cors(self, node):
         if not node.args and not node.keywords:
             return False
@@ -472,6 +584,11 @@ class HermesPythonAnalyzer(ast.NodeVisitor):
         if 1 <= line_number <= len(self.lines):
             return self.lines[line_number - 1].strip()
         return ""
+
+    def expression_text(self, node):
+        if hasattr(ast, "unparse"):
+            return ast.unparse(node)[:240]
+        return self.line_text(node)[:240]
 
     def rule_id_for(self, vuln_type):
         return "PY-" + re.sub(r"[^A-Z0-9]+", "-", vuln_type.upper()).strip("-")

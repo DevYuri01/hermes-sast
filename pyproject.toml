@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-sast"
+version = "0.3.0"
+description = "Hermes SAST: defensive static analysis for AppSec, PR review and AI-era applications."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "beautifulsoup4",
+    "esprima>=4.0.1,<5",
+    "pandas",
+    "plotly",
+    "streamlit",
+    "tomli>=2.0.1; python_version < '3.11'",
+]
+
+[project.scripts]
+hermes = "hermes_cli:main"
+
+[tool.setuptools]
+py-modules = ["app", "hermes_cli", "hermes_engine"]
+packages = ["core", "scanners"]

@@ -1,4 +1,6 @@
 streamlit
 pandas
 beautifulsoup4
+esprima>=4.0.1,<5
 plotly
+tomli>=2.0.1; python_version < '3.11'

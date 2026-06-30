@@ -20,5 +20,15 @@ reports/*.html
 node_modules/
 dist/
 build/
+*.egg-info/
 
 *.log
+.tools/
+teste1.html
+
+dashboard-web/.env
+dashboard-web/node_modules/
+dashboard-web/vendor/
+dashboard-web/storage/
+dashboard-web/public/build/
+dashboard-web/tmp_*.php

@@ -1,0 +1,56 @@
+name: Hermes SAST
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  hermes-sast:
+    name: Hermes PR scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build pull request diff
+        run: |
+          mkdir -p reports
+          git diff --unified=0 "origin/${{ github.base_ref }}...HEAD" > reports/hermes_pr.diff
+
+      - name: Generate Hermes JSON report
+        run: python hermes_cli.py scan reports/hermes_pr.diff --format json --output reports/hermes_report.json
+
+      - name: Generate Hermes HTML report
+        run: python hermes_cli.py scan reports/hermes_pr.diff --format html --output reports/hermes_report.html
+
+      - name: Generate Hermes SARIF report
+        run: python hermes_cli.py scan reports/hermes_pr.diff --format sarif --output reports/hermes_report.sarif
+
+      - name: Upload SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: reports/hermes_report.sarif
+        continue-on-error: true
+
+      - name: Upload Hermes reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-sast-reports
+          path: reports/
+
+      - name: Enforce Hermes severity gate
+        run: python hermes_cli.py scan reports/hermes_pr.diff --fail-on high

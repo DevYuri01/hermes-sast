@@ -33,6 +33,8 @@ class Finding:
         cvss_vector="",
         cvss_version="",
         full_path=None,
+        fingerprint="",
+        baseline_status="new",
     ):
         estimated_cvss = estimate_cvss(vuln_type)
         self.vuln_type = vuln_type
@@ -61,6 +63,8 @@ class Finding:
         self.cvss_severity = cvss_severity or estimated_cvss["cvss_severity"]
         self.cvss_vector = cvss_vector or estimated_cvss["cvss_vector"]
         self.cvss_version = cvss_version or estimated_cvss["cvss_version"]
+        self.fingerprint = fingerprint
+        self.baseline_status = baseline_status
 
     def to_dict(self):
         return {
@@ -90,6 +94,8 @@ class Finding:
             "cvss_severity": self.cvss_severity,
             "cvss_vector": self.cvss_vector,
             "cvss_version": self.cvss_version,
+            "fingerprint": self.fingerprint,
+            "baseline_status": self.baseline_status,
         }
 
     def __str__(self):

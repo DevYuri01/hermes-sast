@@ -5,7 +5,15 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT_ROOT))
 
-from core.enrichment import fix_suggestion_for, frontend_source_for, infer_validation, mask_secret_evidence, rule_id, simple_data_flow
+from core.enrichment import (
+    fix_suggestion_for,
+    frontend_source_for,
+    infer_validation,
+    mask_secret_evidence,
+    rule_id,
+    should_suppress_finding,
+    simple_data_flow,
+)
 from core.finding import Finding
 from core.vulnerability_db import get_vulnerability
 
@@ -72,6 +80,8 @@ def detect_added_line(findings, current_file, line, evidence):
 
 
 def add_finding(findings, vuln_type, file_path, line, variable, evidence, confidence, source, sink):
+    if should_suppress_finding(vuln_type, evidence, file_path):
+        return
     vuln = get_vulnerability(vuln_type)
     finding = Finding(
         vuln_type=vuln_type,
